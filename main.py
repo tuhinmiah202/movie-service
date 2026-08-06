@@ -17,29 +17,25 @@ SESSION_STR = os.environ.get('TELEGRAM_SESSION', '')
 
 CHANNELS = [
     'Hindi_Dubbed_Movies_Hub_New', 'Dual_Audio_Movies_Zone_HD', 'Hollywood_Hindi_Dubbed_HD_Movies',
-    'Bollywood_HD_Movies_BoxOffice', 'Bangla_Movies_Series_Hub', 'OTT_Release_Movies_Hub',
-    'All_Movies_Database_4K', 'New_Release_Movies_Link', 'Worldwide_HD_Movies_Collector'
+    'Bollywood_HD_Movies_BoxOffice', 'Bangla_Movies_Series_Hub', 'OTT_Release_Movies_Hub'
 ]
 
-# Prioritized Websites for Deep Scraping & Direct Links
 WEBSITES = [
     {"name": "movielinkbd", "url": "https://movielinkbd.li", "type": "stream"},
     {"name": "hdmovieschannel", "url": "https://hdmovieschannel.com", "type": "stream"},
     {"name": "moviesmod", "url": "https://moviesmod.zone", "type": "download"},
-    {"name": "mp4cu", "url": "https://mp4cu.com", "type": "download"},
-    {"name": "fojik", "url": "https://fojik.site", "type": "download"}
+    {"name": "mp4cu", "url": "https://mp4cu.com", "type": "download"}
 ]
 
 client = TelegramClient(StringSession(SESSION_STR), API_ID, API_HASH)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if SESSION_STR:
-        await client.connect()
+    if SESSION_STR: await client.connect()
     yield
     await client.disconnect()
 
-app = FastAPI(title="Ultimate Movie Deep Scraper", lifespan=lifespan)
+app = FastAPI(title="Precision Movie Scraper", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -49,87 +45,85 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- Logic: Deep Scrape for Direct Links ---
+# --- Strict Matching Utility ---
+def is_match(query: str, target_text: str) -> bool:
+    """Checks if the query words exist in the target text (Strict Mode)."""
+    query_words = re.sub(r'[^a-zA-Z0-9 ]', '', query).lower().split()
+    target_lower = target_text.lower()
+    # At least the first two words must match to avoid wrong movie results
+    match_count = sum(1 for word in query_words if word in target_lower)
+    return match_count >= min(len(query_words), 2)
 
-async def deep_scrape_download(page_url: str) -> List[str]:
-    """Tries to find direct download links inside a movie details page."""
-    direct_links = []
+# --- Scraper Logic ---
+async def deep_scrape_links(page_url: str) -> List[str]:
+    direct = []
     try:
-        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as h:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as h:
             resp = await h.get(page_url)
             if resp.status_code == 200:
                 soup = BeautifulSoup(resp.text, 'html.parser')
-                # Target buttons/links that likely contain direct or cloud links
-                links = soup.find_all('a', href=True)
-                for a in links:
+                for a in soup.find_all('a', href=True):
                     href = a['href']
-                    text = a.text.lower()
-                    # Filter for high-speed/direct sources
-                    if any(key in href for key in ['drive.google', 'mega.nz', 'gdtot', 'hubcloud', 'vcloud', 'pixeldrain', 'terabox']):
-                        direct_links.append(href)
-                    elif '.mp4' in href or '.mkv' in href:
-                        direct_links.append(href)
-                    # Priority for 720p/1080p labeled buttons
-                    if "720p" in text or "1080p" in text:
-                         if "download" in href or "link" in href:
-                             direct_links.insert(0, href) # Move to top
-    except Exception:
-        pass
-    return list(dict.fromkeys(direct_links))[:5]
+                    if any(key in href for key in ['drive.google', 'mega.nz', 'pixeldrain', 'terabox', 'gdtot']):
+                        direct.append(href)
+                    elif href.endswith(('.mp4', '.mkv')):
+                        direct.append(href)
+    except: pass
+    return list(dict.fromkeys(direct))
 
 async def scrape_site(site: dict, movie_name: str) -> List[Dict[str, Any]]:
     results = []
     try:
-        search_url = f"{site['url']}/?s={movie_name.replace(' ', '+')}"
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as h:
+        async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as h:
+            # Most sites use ?s= for search
+            search_url = f"{site['url']}/?s={movie_name.replace(' ', '+')}"
             resp = await h.get(search_url)
             if resp.status_code == 200:
                 soup = BeautifulSoup(resp.text, 'html.parser')
-                # Find post links
-                items = soup.find_all('a', href=True)
-                count = 0
-                for item in items:
-                    if count >= 2: break
-                    if movie_name.lower().split()[0] in item.text.lower() and len(item.text) > 5:
-                        page_url = item['href']
+                # Find all links and validate them
+                for a in soup.find_all('a', href=True):
+                    title_text = a.text.strip()
+                    if len(title_text) > 5 and is_match(movie_name, title_text):
+                        page_url = a['href']
                         if site['url'] in page_url and "/?s=" not in page_url:
-                            # Deep Scrape the detail page
-                            d_links = await deep_scrape_download(page_url)
+                            # Quality Check & Deep Scrape
+                            d_links = await deep_scrape_links(page_url)
                             results.append({
-                                "text": f"{site['name'].upper()}: {item.text.strip()}",
+                                "text": f"[{site['name'].upper()}] {title_text}",
                                 "links": d_links if d_links else [page_url],
-                                "stream_provider": page_url if site['type'] == "stream" else site['url'],
+                                "stream_provider": page_url if site['type'] == "stream" else None,
                                 "source": "website",
                                 "type": site['type']
                             })
-                            count += 1
-    except Exception:
-        pass
+                            break # Only take the first best match per site
+    except: pass
     return results
 
-# --- Logic: Telegram ---
+# --- Telegram Logic ---
 async def search_telegram(channel: str, query: str) -> List[Dict[str, Any]]:
     res = []
     try:
-        async for msg in client.iter_messages(channel, search=query, limit=10):
-            if msg.text and ("copyright" not in msg.text.lower()):
+        async for msg in client.iter_messages(channel, search=query, limit=5):
+            if msg.text and is_match(query, msg.text):
                 links = re.findall(r'http[s]?://(?:[a-zA-Z]|[0-9]|[$-_@.&+]|[!*\(\),]|(?:%[0-9a-fA-F][0-9a-fA-F]))+', msg.text)
                 if links:
-                    res.append({"text": msg.text[:150], "links": links, "source": "telegram"})
+                    res.append({"text": msg.text[:100], "links": links, "source": "telegram"})
     except: pass
     return res
 
-# --- Endpoint ---
+# --- Endpoints ---
 @app.get("/get-telegram-movie")
 async def get_movie(name: str = Query(..., description="Movie Name")):
-    # Parallel Search
+    name = re.sub(r'\(.*?\)', '', name).strip() # Clean "(2024)" etc.
+
     tasks = [scrape_site(site, name) for site in WEBSITES] + [search_telegram(ch, name) for ch in CHANNELS]
     all_res = await asyncio.gather(*tasks)
     flattened = [item for sublist in all_res for item in sublist]
 
     if flattened:
-        # Prioritize results with direct links and correct source type
-        return {"status": "success", "results": flattened}
+        # Sort so that results with stream_provider or deep links come first
+        sorted_res = sorted(flattened, key=lambda x: (x.get('type') == 'stream', len(x.get('links', [])) > 1), reverse=True)
+        return {"status": "success", "results": sorted_res}
 
     return {"status": "not_found", "results": []}
 
