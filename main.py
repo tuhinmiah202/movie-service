@@ -72,19 +72,31 @@ app.add_middleware(
 )
 
 # --- Search Logic ---
-async def fetch_messages(movie_name: str) -> List[str]:
+async def search_single_channel(channel: str, movie_name: str) -> List[str]:
+    """Helper function to search a single channel."""
     results = []
+    try:
+        async for message in client.iter_messages(channel, search=movie_name, limit=30):
+            if message.text:
+                results.append(message.text)
+    except Exception as e:
+        print(f"Error searching channel {channel}: {e}")
+    return results
+
+async def fetch_messages(movie_name: str) -> List[str]:
+    """Search for messages in all target channels simultaneously using asyncio.gather."""
     if not client.is_connected():
         return []
 
-    for channel in TARGET_CHANNELS:
-        try:
-            async for message in client.iter_messages(channel, search=movie_name, limit=30):
-                if message.text:
-                    results.append(message.text)
-        except Exception as e:
-            print(f"Error searching channel {channel}: {e}")
-    return list(set(results))
+    # Create a list of search tasks for all channels
+    tasks = [search_single_channel(channel, movie_name) for channel in TARGET_CHANNELS]
+
+    # Run all tasks in parallel
+    results_list = await asyncio.gather(*tasks)
+
+    # Flatten the list of lists and deduplicate
+    all_results = [item for sublist in results_list for item in sublist]
+    return list(set(all_results))
 
 def rank_results(query: str, candidates: List[str]) -> List[dict]:
     ranked = []
