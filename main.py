@@ -15,15 +15,21 @@ API_ID = 35570880
 API_HASH = '9ddc85ba76105007bdb673f60251256f'
 SESSION_STR = os.environ.get('TELEGRAM_SESSION', '')
 
-# Full Active Channel List
+# Comprehensive Channel List
 CHANNELS = [
     'Hindi_Dubbed_Movies_Hub_New', 'Dual_Audio_Movies_Zone_HD', 'Hollywood_Hindi_Dubbed_HD_Movies',
-    'Bollywood_HD_Movies_BoxOffice', 'Bangla_Movies_Series_Hub', 'OTT_Release_WebSeries_Free',
-    'All_Movies_Database_4K', 'Horror_Thriller_Hindi_Dubbed', 'K_Drama_Korean_Hindi',
-    'Anime_Hindi_Dubbed_Zone', 'South_Hindi_Dubbed_HD_Movies', 'SciFi_Action_Hollywood_Hindi',
-    'Premium_WebSeries_Hindi_Hub', 'New_Release_Movies_Link', 'Hollywood_Hindi_Dual_Audio_4K',
-    'Bollywood_New_Movies_HD', 'Bangla_Premium_Movies_Hub', 'Hoichoi_Chorki_Binge_Free',
-    'Worldwide_HD_Movies_Collector', 'OTT_Movies_WebSeries_Latest'
+    'Bollywood_HD_Movies_BoxOffice', 'Bangla_Movies_Series_Hub', 'OTT_Release_Movies_Hub',
+    'All_Movies_Database_4K', 'New_Release_Movies_Link', 'Worldwide_HD_Movies_Collector',
+    'Hindi_Dubbed_Movies_HD', 'Dual_Audio_Zone', 'Hollywood_Hindi_Dubbed_Movies_HD',
+    'Bollywood_HD_Movies_New', 'Hindi_HD_Movies_Hub', 'Dual_Audio_1080p_Movies',
+    'Netflix_Hindi_Movies_Original', 'Hollywood_Movies_In_Hindi_Dual',
+    'South_Hindi_Dubbed_Movies_HD', 'Prime_Video_Hindi_Movies',
+    'Bangla_Movies_HD_Link', 'Hoichoi_WebSeries_Bangla', 'Chorki_Binge_Bangla_Series',
+    'Kolkata_Bangla_Movies_HD', 'Bangla_New_Movie_Series',
+    'Anime_Library_Hindi', 'Anime_Movies_Hindi', 'Anime_Cloud_Hindi',
+    'Anime_Zone_Hindi', 'Crunchyroll_Anime_Hindi', 'Anime_Series_Hindi',
+    'KDrama_Hindi_Dubbed', 'Korean_Drama_Hindi', 'Drama_World_Hindi',
+    'Turkish_Drama_Hindi', 'Global_Drama_Hub'
 ]
 
 WEBSITES = [
@@ -36,12 +42,19 @@ client = TelegramClient(StringSession(SESSION_STR), API_ID, API_HASH)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if SESSION_STR:
+    print("Connecting to Telegram...")
+    try:
         await client.connect()
+        if not await client.is_user_authorized():
+            print("Telegram NOT authorized. Check SESSION_STR.")
+        else:
+            print("Telegram Connected Successfully.")
+    except Exception as e:
+        print(f"Connection Error: {e}")
     yield
     await client.disconnect()
 
-app = FastAPI(title="Ultimate Movie Scraper API", lifespan=lifespan)
+app = FastAPI(title="Reliable Movie Scraper API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -52,101 +65,64 @@ app.add_middleware(
 )
 
 # --- Utilities ---
-def clean_query(query: str) -> str:
-    query = re.sub(r'\(.*?\)|\[.*?\]', '', query)
-    query = re.sub(r'\b\d{4}\b', '', query)
-    query = re.sub(r'[:\-()!@#$%^&*]', ' ', query)
-    return " ".join(query.split()).lower()
-
 def extract_links(text: str) -> List[str]:
     return re.findall(r'http[s]?://(?:[a-zA-Z]|[0-9]|[$-_@.&+]|[!*\(\),]|(?:%[0-9a-fA-F][0-9a-fA-F]))+', text)
 
 # --- Telegram Search ---
-async def search_telegram_channel(channel: str, query: str) -> List[Dict[str, Any]]:
+async def search_telegram(channel: str, movie_name: str) -> List[Dict[str, Any]]:
     results = []
     try:
-        async for message in client.iter_messages(channel, search=query, limit=15):
+        async for message in client.iter_messages(channel, search=movie_name, limit=20):
             if message.text:
-                text_lower = message.text.lower()
-                if "copyright" in text_lower or "infringement" in text_lower:
+                text_l = message.text.lower()
+                if "copyright" in text_l or "infringement" in text_l:
                     continue
                 links = extract_links(message.text)
                 if links:
-                    results.append({"text": message.text[:200] + "...", "links": links, "source": "telegram"})
+                    results.append({"text": message.text[:200], "links": links, "source": "telegram"})
     except Exception as e:
-        print(f"Telegram error in {channel}: {e}")
+        print(f"Error in {channel}: {e}")
     return results
 
-# --- Deep Website Scraping ---
-async def get_direct_links(page_url: str) -> List[str]:
-    direct_links = []
-    try:
-        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as h_client:
-            response = await h_client.get(page_url)
-            if response.status_code == 200:
-                soup = BeautifulSoup(response.text, 'html.parser')
-                all_links = soup.find_all('a', href=True)
-                tiers = ["720p", "480p", "1080p", "Download", "Direct"]
-                found_by_tier = {tier: [] for tier in tiers}
-
-                for a in all_links:
-                    href = a['href']
-                    text = a.text.lower()
-                    if any(x in href for x in ['/category/', '/tag/', 'facebook', 'twitter']): continue
-                    for tier in tiers:
-                        if tier.lower() in text or tier.lower() in href.lower():
-                            if any(cloud in href for cloud in ['drive.google', 'mega.nz', 'terabox', 'gdtot', 'hubcloud', '.mp4', '.mkv']):
-                                found_by_tier[tier].append(href)
-                for tier in tiers:
-                    if found_by_tier[tier]:
-                        direct_links.extend(found_by_tier[tier])
-                        if len(direct_links) >= 3: break
-    except Exception as e:
-        print(f"Deep Scrape Error: {e}")
-    return list(dict.fromkeys(direct_links))
-
-async def scrape_site_results(site: dict, query: str) -> List[Dict[str, Any]]:
+# --- Website Search ---
+async def search_website(site: dict, movie_name: str) -> List[Dict[str, Any]]:
     results = []
     try:
-        search_url = f"{site['url']}/?s={query.replace(' ', '+')}"
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as h_client:
-            resp = await h_client.get(search_url)
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as h:
+            search_url = f"{site['url']}/?s={movie_name.replace(' ', '+')}"
+            resp = await h.get(search_url)
             if resp.status_code == 200:
                 soup = BeautifulSoup(resp.text, 'html.parser')
-                articles = soup.find_all(['article', 'div'], class_=re.compile(r'post|item'))[:3]
-                for article in articles:
-                    link_tag = article.find('a', href=True)
-                    if link_tag:
-                        direct_links = await get_direct_links(link_tag['href'])
-                        if direct_links:
-                            results.append({
-                                "text": f"{site['name'].upper()} - {link_tag.text.strip()}",
-                                "links": direct_links,
-                                "stream_provider": site['url'],
-                                "source": "website"
-                            })
+                links = soup.find_all('a', href=True)
+                for a in links:
+                    if movie_name.lower().split()[0] in a.text.lower():
+                        results.append({
+                            "text": f"{site['name'].upper()}: {a.text.strip()}",
+                            "links": [a['href']],
+                            "stream_provider": site['url'],
+                            "source": "website"
+                        })
     except Exception as e:
-        print(f"Site error {site['name']}: {e}")
+        print(f"Error in {site['name']}: {e}")
     return results
 
-# --- Endpoints ---
+# --- Endpoint ---
 @app.get("/get-telegram-movie")
 async def get_movie(name: str = Query(..., description="Movie Name")):
-    cleaned_name = clean_query(name)
+    if not name:
+        return {"status": "error", "message": "Name is empty"}
 
-    # 1. Search Telegram (Parallel)
-    tg_tasks = [search_telegram_channel(ch, cleaned_name) for ch in CHANNELS]
-    # 2. Search Websites (Parallel)
-    web_tasks = [scrape_site_results(site, cleaned_name) for site in WEBSITES]
+    print(f"Searching for: {name}")
 
-    # Run ALL searches in parallel for maximum speed and results
-    all_results_lists = await asyncio.gather(*(tg_tasks + web_tasks))
-    all_results = [item for sublist in all_results_lists for item in sublist]
+    # Run all searches in parallel for speed
+    tg_tasks = [search_telegram(ch, name) for ch in CHANNELS]
+    web_tasks = [search_website(site, name) for site in WEBSITES]
 
-    if all_results:
-        # Sort results: prioritize website (deep links) then telegram
-        sorted_results = sorted(all_results, key=lambda x: x.get('source') == 'website', reverse=True)
-        return {"status": "success", "results": sorted_results}
+    all_res = await asyncio.gather(*(tg_tasks + web_tasks))
+    flattened = [item for sublist in all_res for item in sublist]
+
+    if flattened:
+        return {"status": "success", "results": flattened}
 
     return {"status": "not_found", "results": []}
 
