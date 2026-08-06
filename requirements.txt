@@ -3,3 +3,6 @@ uvicorn
 telethon
 thefuzz
 python-Levenshtein
+beautifulsoup4
+httpx
+re2
