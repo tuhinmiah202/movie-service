@@ -89,11 +89,15 @@ app.add_middleware(
 
 # --- Search Logic ---
 async def search_single_channel(channel: str, movie_name: str) -> List[str]:
-    """Helper function to search a single channel."""
+    """Helper function to search a single channel with copyright filtering."""
     results = []
     try:
         async for message in client.iter_messages(channel, search=movie_name, limit=30):
             if message.text:
+                text_lower = message.text.lower()
+                # Skip messages containing copyright infringement notices
+                if "copyright" in text_lower or "infringement" in text_lower:
+                    continue
                 results.append(message.text)
     except Exception as e:
         print(f"Error searching channel {channel}: {e}")
@@ -140,7 +144,7 @@ async def get_telegram_movie(name: str = Query(..., description="The name of the
 
     candidates = await fetch_messages(name)
     if not candidates:
-        return {"results": []}
+        return {"status": "not_found", "results": []}
     results = rank_results(name, candidates)
     return {"results": results}
 
