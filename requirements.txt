@@ -2,7 +2,6 @@ fastapi
 uvicorn
 telethon
 thefuzz
-python-Levenshtein
+Levenshtein
 beautifulsoup4
 httpx
-re2
