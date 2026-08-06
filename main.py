@@ -14,6 +14,7 @@ API_HASH = '9ddc85ba76105007bdb673f60251256f'
 SESSION_STR = os.environ.get('TELEGRAM_SESSION', '')
 
 TARGET_CHANNELS = [
+    # --- Movies & Series (Hindi/Dual Audio) ---
     'Hindi_Dubbed_Movies_HD', 'Dual_Audio_Zone', 'Hollywood_Hindi_Dubbed_Movies_HD',
     'Bollywood_HD_Movies_New', 'Hindi_HD_Movies_Hub', 'Dual_Audio_1080p_Movies',
     'Netflix_Hindi_Movies_Original', 'Hollywood_Movies_In_Hindi_Dual',
@@ -21,12 +22,27 @@ TARGET_CHANNELS = [
     'Movies_Counter_Official', 'Hindi_Movies_Request', 'Hindi_HD_Movies',
     'South_Indian_Movies_Hindi', 'Netflix_Movies_WebSeries', 'Worldwide_Movies_Zone',
     'All_Movies_WebSeries_HD', 'OTT_Release_Movies_Hub', 'Movie_Station_Hindi',
+
+    # --- Bangla Movies & Series ---
     'Bangla_Movies_HD_Link', 'Hoichoi_WebSeries_Bangla', 'Chorki_Binge_Bangla_Series',
     'Kolkata_Bangla_Movies_HD', 'Bangla_New_Movie_Series',
+
+    # --- Anime & Cartoon (Hindi/English) ---
     'Anime_Library_Hindi', 'Anime_Movies_Hindi', 'Anime_Cloud_Hindi',
     'Anime_Zone_Hindi', 'Crunchyroll_Anime_Hindi', 'Anime_Series_Hindi',
+    'Cartoon_Network_Hindi', 'Disney_Plus_Hindi', 'Anime_Universe_India',
+
+    # --- K-Drama & Global Drama (Hindi Dubbed) ---
     'KDrama_Hindi_Dubbed', 'Korean_Drama_Hindi', 'Drama_World_Hindi',
-    'Turkish_Drama_Hindi', 'Global_Drama_Hub'
+    'Turkish_Drama_Hindi', 'Global_Drama_Hub', 'Drama_Central_Hindi',
+
+    # --- Horror & Thriller ---
+    'Horror_Movies_Hindi', 'Thriller_Movies_Zone', 'Scary_Movies_HD',
+    'Hollywood_Horror_Hindi', 'Horror_World_Official',
+
+    # --- Action & Adventure ---
+    'Action_Movies_HD_Hindi', 'Adventure_Movies_Hindi', 'Marvel_DC_Hindi_HD',
+    'Hollywood_Action_Zone', 'War_Movies_Hindi_HD'
 ]
 
 PRIORITY_KEYWORDS = ['Hindi', 'Dual Audio', 'Hinveng']
